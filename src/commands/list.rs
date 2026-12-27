@@ -36,13 +36,23 @@ fn render(aliases: &BTreeMap<String, String>, color: bool) -> String {
             ]
         })
         .collect();
+    let license_word = if LICENSES.len() == 1 {
+        "license"
+    } else {
+        "licenses"
+    };
+    let alias_word = if aliases.len() == 1 {
+        "alias"
+    } else {
+        "aliases"
+    };
     let mut output = format!(
         "\n{}  {}\n{}\n\n",
         paint("licens", "1;36", color),
         paint("/ License catalog", "90", color),
         paint(
             &format!(
-                "{} built-in licenses · {} saved aliases",
+                "{} built-in {license_word} · {} saved {alias_word}",
                 LICENSES.len(),
                 aliases.len()
             ),
@@ -81,6 +91,18 @@ pub fn run() -> Result<()> {
 mod tests {
     use super::render;
     use std::collections::BTreeMap;
+
+    #[test]
+    fn alias_count_uses_singular_and_plural() {
+        assert!(render(&BTreeMap::new(), false).contains("15 built-in licenses · 0 saved aliases"));
+        let one = BTreeMap::from([("m".to_owned(), "mit".to_owned())]);
+        assert!(render(&one, false).contains("15 built-in licenses · 1 saved alias\n"));
+        let two = BTreeMap::from([
+            ("m".to_owned(), "mit".to_owned()),
+            ("a".to_owned(), "apache-2.0".to_owned()),
+        ]);
+        assert!(render(&two, false).contains("15 built-in licenses · 2 saved aliases"));
+    }
 
     #[test]
     fn originals_and_aliases_use_distinct_colors() {

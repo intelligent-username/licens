@@ -253,12 +253,18 @@ fn executable_help_list_errors_and_nested_output() {
         String::from_utf8_lossy(&output.stderr)
     );
     assert!(ws.path().join("nested/LICENSE").exists());
-    for args in [
-        &["missing-license"][..],
-        &["mit", "--bogus"][..],
-        &["mit", "--output", "nested"][..],
+    for (args, expected_err) in [
+        (&["missing-license"][..], "Unsupported license"),
+        (&["mit", "--bogus"][..], "unexpected argument"),
+        (&["mit", "--output", "nested"][..], "not a regular file"),
     ] {
-        assert!(!command(&ws).args(args).output().unwrap().status.success());
+        let output = command(&ws).args(args).output().unwrap();
+        assert!(!output.status.success(), "{args:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains(expected_err),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
     }
 }
 

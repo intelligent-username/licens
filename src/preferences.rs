@@ -64,7 +64,7 @@ fn validate_preference(key: &str, value: &str) -> std::result::Result<(), String
     }
     let value = value.trim();
     if key == "year" && !value.is_empty() && value != "--ignore" && value.parse::<i32>().is_err() {
-        return Err("Preference 'year' must be an i32 integer or '--ignore'.".into());
+        return Err("Preference 'year' must be an i32 integer, blank, or '--ignore'.".into());
     }
     Ok(())
 }
@@ -179,7 +179,7 @@ pub fn save(config: &UserConfig) -> Result<()> {
     save_at(config, &config_path()?)
 }
 
-fn parse_assignments(assignments: &[String]) -> Result<Vec<(String, String)>> {
+fn parse_assignments(assignments: &[String]) -> Result<Vec<(String, Option<String>)>> {
     if assignments.is_empty() {
         return Err(LicensError::Config(
             "Use 'licens config key=value ...' with at least one assignment.".into(),
@@ -188,23 +188,35 @@ fn parse_assignments(assignments: &[String]) -> Result<Vec<(String, String)>> {
     assignments
         .iter()
         .map(|assignment| {
-            let (key, value) = assignment.split_once('=').ok_or_else(|| {
+            let (key, raw_value) = assignment.split_once('=').ok_or_else(|| {
                 LicensError::Config("Configuration assignments must use key=value.".into())
             })?;
-            let (key, value) = (key.trim(), value.trim());
-            validate_preference(key, value).map_err(LicensError::Config)?;
-            Ok((key.to_owned(), value.to_owned()))
+            let key = key.trim();
+            let value = if raw_value.is_empty() {
+                None
+            } else {
+                let trimmed = raw_value.trim();
+                validate_preference(key, trimmed).map_err(LicensError::Config)?;
+                Some(trimmed.to_owned())
+            };
+            if value.is_none() {
+                validate_preference(key, "").map_err(LicensError::Config)?;
+            }
+            Ok((key.to_owned(), value))
         })
         .collect()
 }
 
-fn configure_at(assignments: Vec<(String, String)>, path: &Path) -> Result<()> {
+fn configure_at(assignments: Vec<(String, Option<String>)>, path: &Path) -> Result<()> {
     let mut config = load_at(path)?;
     for (key, value) in assignments {
-        if value.is_empty() {
-            config.preferences.remove(&key);
-        } else {
-            config.preferences.insert(key, value);
+        match value {
+            None => {
+                config.preferences.remove(&key);
+            }
+            Some(value) => {
+                config.preferences.insert(key, value);
+            }
         }
     }
     save_at(&config, path)
@@ -375,10 +387,10 @@ mod tests {
         .unwrap();
         let config = load_at(&path).unwrap();
         assert_eq!(config.preferences["author"], "Last");
-        assert!(!config.preferences.contains_key("email"));
+        assert_eq!(config.preferences["email"], "");
         assert_eq!(config.preferences["year"], "--ignore");
         assert_eq!(config.preferences["output"], "LICENSE.md");
-        configure_test(&["author=", "year=", "output="], &path).unwrap();
+        configure_test(&["author=", "email=", "year=", "output="], &path).unwrap();
         assert!(load_at(&path).unwrap().preferences.is_empty());
     }
 

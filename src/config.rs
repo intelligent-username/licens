@@ -50,21 +50,38 @@ impl AuthorInfo {
     ) -> Result<ResolvedAuthor> {
         let year = match year_override {
             Some(year) => Some(year),
-            None => match preferences.get("year").map(|value| value.trim()) {
-                Some("--ignore") => None,
-                Some(value) if !value.is_empty() => Some(value.parse::<i32>().map_err(|_| {
-                    LicensError::Config(
-                        "Preference 'year' must be an i32 integer or '--ignore'.".into(),
-                    )
-                })?),
-                _ => Some(chrono::Utc::now().year()),
+            None => match preferences.get("year") {
+                Some(value) => {
+                    let value = value.trim();
+                    if value.is_empty() || value == "--ignore" {
+                        None
+                    } else {
+                        Some(value.parse::<i32>().map_err(|_| {
+                            LicensError::Config(
+                                "Preference 'year' must be an i32 integer, blank, or '--ignore'."
+                                    .into(),
+                            )
+                        })?)
+                    }
+                }
+                None => Some(chrono::Utc::now().year()),
             },
         };
         let identity = |explicit: Option<String>, key: &str| match explicit {
-            Some(value) => (nonempty(Some(value)), false),
-            None => match nonempty(preferences.get(key).cloned()) {
-                Some(value) if value == "--ignore" => (None, true),
-                value => (value, false),
+            Some(value) => match nonempty(Some(value)) {
+                Some(value) => (Some(value), false),
+                None => (None, true),
+            },
+            None => match preferences.get(key) {
+                Some(value) => {
+                    let value = value.trim();
+                    if value.is_empty() || value == "--ignore" {
+                        (None, true)
+                    } else {
+                        (Some(value.to_owned()), false)
+                    }
+                }
+                None => (None, false),
             },
         };
         let (name, suppress_name) = identity(name_override, "author");

@@ -239,7 +239,7 @@ fn clearing_all_keys_restores_git_package_environment_year_and_output_fallbacks(
         "year=--ignore",
         "output=old/LICENSE",
     ]);
-    fixture.configure(&["author=", "email=   ", "year=", "output= \t "]);
+    fixture.configure(&["author=", "email=", "year=", "output="]);
     let bytes = fs::read(fixture.path()).unwrap();
     let saved: Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(saved["preferences"], serde_json::json!({}));
@@ -274,20 +274,54 @@ fn clearing_all_keys_restores_git_package_environment_year_and_output_fallbacks(
 }
 
 #[test]
-fn blank_saved_values_and_blank_flags_request_fallback_not_suppression() {
+fn blank_saved_values_and_blank_flags_suppress_discovery_distinct_from_absent() {
     let fixture = Fixture::new();
+    // Explicit blank values saved via CLI whitespace persist as "" instead of clearing keys.
+    fixture.configure(&["author= ", "email=   ", "year= ", "output= \t "]);
+    let saved: Value = serde_json::from_slice(&fs::read(fixture.path()).unwrap()).unwrap();
+    assert_eq!(
+        saved["preferences"],
+        serde_json::json!({"author": "", "email": "", "year": "", "output": ""})
+    );
+    let output = fixture.run(&["mit"]);
+    success(&output);
+    let content = fixture.content("LICENSE");
+    no_discovered_identity(&content);
+    assert!(!content.contains("<author>"));
+    assert!(!content.contains(&chrono::Utc::now().year().to_string()));
+    assert!(!diagnostics(&output).contains("Author parameter is missing"));
+
+    // Manually stored empty/whitespace JSON values also suppress discovery.
     fixture.write_config(br#"{"preferences":{"author":"  ","email":"","year":" ","output":" "}}"#);
-    success(&fixture.run(&["mit"]));
-    assert!(fixture
-        .content("LICENSE")
-        .contains(&format!("{GIT_NAME} <{GIT_EMAIL}>")));
-    fixture.configure(&["author=--ignore", "email=--ignore", "output=not-used"]);
-    success(&fixture.run(&[
+    let output = fixture.run(&["mit", "--force"]);
+    success(&output);
+    let content = fixture.content("LICENSE");
+    no_discovered_identity(&content);
+    assert!(!content.contains("<author>"));
+    assert!(!content.contains(&chrono::Utc::now().year().to_string()));
+    assert!(!diagnostics(&output).contains("Author parameter is missing"));
+
+    // Arbitrary non-empty placeholder text is preserved verbatim without discovery.
+    fixture.configure(&["author=[YOUR NAME]", "email=N/A", "year=2099"]);
+    let output = fixture.run(&["mit", "--force"]);
+    success(&output);
+    let content = fixture.content("LICENSE");
+    no_discovered_identity(&content);
+    assert!(content.contains("[YOUR NAME] <N/A>"));
+    assert!(content.contains("2099"));
+
+    // Explicit blank CLI flags suppress discovery and override saved values.
+    fixture.configure(&["author=Saved", "email=saved@example.com", "output=not-used"]);
+    let output = fixture.run(&[
         "mit", "--author", " ", "--email", "", "--output", "", "--force",
-    ]));
-    assert!(fixture
-        .content("LICENSE")
-        .contains(&format!("{GIT_NAME} <{GIT_EMAIL}>")));
+    ]);
+    success(&output);
+    let content = fixture.content("LICENSE");
+    no_discovered_identity(&content);
+    assert!(!content.contains("Saved"));
+    assert!(!content.contains("saved@example.com"));
+    assert!(!content.contains("<author>"));
+    assert!(!diagnostics(&output).contains("Author parameter is missing"));
     assert!(!fixture.project.path().join("not-used").exists());
 }
 

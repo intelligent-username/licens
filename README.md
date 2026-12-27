@@ -101,7 +101,7 @@ Saved preferences are stored under the `preferences` section of `licens/config.j
 
 ## Author and year
 
-When creating a license file, `licens` tries to discover the author's name and the currnet year and fill in the `<author>` and `<year>` placeholders in the template. If a template does not use an author or year, those fields are ignored. This is just for convenience  and you can always pass `--author`, `--email`, or `--year` to override discovery or put in your own placehoders/blanks/etc.. You can also save defaults with `licens config` so you don't have to pass them every time. 
+When creating a license file, `licens` tries to discover the author's name and the current year and fill in the `<author>` and `<year>` placeholders in the template. If a template does not use an author or year, those fields are ignored. This is just for convenience and you can always pass `--author`, `--email`, or `--year` to override discovery or put in your own placeholders/blanks/etc. (just ensure the string you input as the default isn't FULLY blank, but contains a space or something like that so as not to trigger the automatic discovery). You can also save defaults with `licens config` so you don't have to pass them every time. 
 
 The two fields, author and email, are resolved separately, in this order:
 

@@ -81,7 +81,11 @@ pub fn run(opts: GenerateOptions) -> Result<()> {
 
     let mut file = match OpenOptions::new().write(true).create_new(true).open(path) {
         Ok(file) => file,
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+        Err(error)
+            if error.kind() == io::ErrorKind::AlreadyExists
+                || (error.kind() == io::ErrorKind::PermissionDenied
+                    && fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_file())) =>
+        {
             let metadata = fs::symlink_metadata(path)?;
             if !metadata.file_type().is_file() {
                 return Err(LicensError::InvalidDestination(dest_path));
