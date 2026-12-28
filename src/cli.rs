@@ -174,6 +174,7 @@ fn help_screen(command: &str) -> String {
 #[derive(Parser, Debug)]
 #[command(
     name = "licens",
+    bin_name = "licens",
     version,
     help_template = help_screen(""),
     disable_help_flag = true,
