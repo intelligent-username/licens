@@ -97,7 +97,7 @@ fn help_screen(command: &str) -> String {
         "\n{} {}\n{}\n\nUsage: {{usage}}\n\n",
         paint("licens", "1;36", color),
         paint(env!("CARGO_PKG_VERSION"), "90", color),
-        "A license file. One command. Offline."
+        "Create a license file with one command offline."
     );
     if command.is_empty() {
         output.push_str(&help_section(
@@ -133,6 +133,7 @@ fn help_screen(command: &str) -> String {
         ],
         color,
     ));
+    output.push_str("--update    Check for and install the latest available version.\n");
     let examples: &[(&str, &str)] = match command {
         "assign" => &[
             ("licens assign m=mit", "Save the alias m for MIT"),
@@ -180,6 +181,10 @@ fn help_screen(command: &str) -> String {
     long_about = None
 )]
 pub struct Cli {
+    /// Check for and install the latest available version.
+    #[arg(long, global = true)]
+    pub update: bool,
+
     /// Print help
     #[arg(short = 'h', long = "help", alias = "h", action = clap::ArgAction::Help, global = true)]
     pub help: Option<bool>,

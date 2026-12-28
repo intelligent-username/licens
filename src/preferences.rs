@@ -14,7 +14,7 @@ pub struct UserConfig {
     pub preferences: BTreeMap<String, String>,
 }
 
-fn config_path() -> Result<PathBuf> {
+pub(crate) fn config_path() -> Result<PathBuf> {
     #[cfg(windows)]
     let base = env::var_os("APPDATA").map(PathBuf::from);
     #[cfg(target_os = "macos")]

@@ -5,5 +5,6 @@ pub mod config;
 pub mod error;
 pub mod preferences;
 pub mod templates;
+pub mod update;
 
 pub use error::{LicensError, Result};

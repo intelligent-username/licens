@@ -4,6 +4,21 @@ use licens::commands::{run_generate, run_list, GenerateOptions};
 use licens::error::Result;
 
 fn main() -> std::process::ExitCode {
+    let arguments: Vec<_> = std::env::args_os().skip(1).collect();
+    if arguments.len() == 1 && arguments[0] == licens::update::WORKER_ARG {
+        licens::update::check_in_background();
+        return std::process::ExitCode::SUCCESS;
+    }
+    if arguments.iter().any(|arg| arg == "--update") {
+        return match licens::update::run() {
+            Ok(()) => std::process::ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+                std::process::ExitCode::FAILURE
+            }
+        };
+    }
+    licens::update::start_check();
     match run() {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => {
