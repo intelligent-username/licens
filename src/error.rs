@@ -14,6 +14,9 @@ pub enum LicensError {
     #[error("Unsupported license: '{0}'. Run 'licens list' to see supported licenses.")]
     UnsupportedLicense(String),
 
+    #[error("Unsupported license: '{0}'. Did you mean '{1}'? Run 'licens list' to see supported licenses.")]
+    UnsupportedLicenseSuggestion(String, String),
+
     #[error("Cannot overwrite '{0}': destination is not a regular file.")]
     InvalidDestination(String),
 

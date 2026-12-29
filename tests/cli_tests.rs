@@ -27,6 +27,11 @@ fn test_cli_generate_creates_valid_license_file() {
         String::from_utf8_lossy(&output.stderr)
     );
     assert!(target_path.exists());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("Successfully generated MIT"));
+    assert!(!stdout.contains(&ws.path().display().to_string()));
+    assert!(stdout.contains("Test Runner <runner@example.com>"));
+    assert!(stdout.contains("2026"));
 
     let content = fs::read_to_string(&target_path).expect("Failed to read generated license");
     assert!(content.contains("MIT License"));
@@ -72,6 +77,12 @@ fn test_cli_generate_unsupported_license_returns_clean_error() {
     assert!(
         String::from_utf8_lossy(&output.stderr).contains("Unsupported license: 'fake-license-xyz'")
     );
+    assert!(!ws.path().join("LICENSE").exists());
+    let output = command(&ws).arg("mti").output().unwrap();
+    assert!(!output.status.success());
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(error.contains("Unsupported license: 'mti'"));
+    assert!(error.contains("Did you mean 'mit'"));
     assert!(!ws.path().join("LICENSE").exists());
 }
 
@@ -227,6 +238,16 @@ fn executable_help_list_errors_and_nested_output() {
     for arg in ["--help", "--version", "list"] {
         let output = command(&ws).arg(arg).output().unwrap();
         assert!(output.status.success());
+        let text = String::from_utf8_lossy(&output.stdout);
+        assert!(!text.contains('\u{1b}'));
+        if arg == "--help" {
+            let update = "--update    Check for and install the latest available version.\n";
+            assert!(text.contains(&format!("{update}-h, --help, --h  Show this help screen\n")));
+            assert!(text.contains(&format!("licens {}", env!("CARGO_PKG_VERSION"))));
+        }
+        if arg == "--version" {
+            assert_eq!(text.trim(), format!("licens {}", env!("CARGO_PKG_VERSION")));
+        }
         if arg == "list" {
             let text = String::from_utf8(output.stdout).unwrap();
             for template in licens::templates::LICENSES {
@@ -253,6 +274,7 @@ fn executable_help_list_errors_and_nested_output() {
         String::from_utf8_lossy(&output.stderr)
     );
     assert!(ws.path().join("nested/LICENSE").exists());
+    assert!(!String::from_utf8_lossy(&output.stdout).contains(&ws.path().display().to_string()));
     for (args, expected_err) in [
         (&["missing-license"][..], "Unsupported license"),
         (&["mit", "--bogus"][..], "unexpected argument"),

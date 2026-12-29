@@ -5,7 +5,7 @@ use std::path::Path;
 use crate::config::AuthorInfo;
 use crate::error::{LicensError, Result};
 use crate::preferences::{self, UserConfig};
-use crate::templates::find_license;
+use crate::templates::{find_license, LICENSES};
 
 pub struct GenerateOptions {
     pub license_key: String,
@@ -30,6 +30,44 @@ fn confirm_overwrite(input: &mut impl BufRead, output: &mut impl Write) -> io::R
     ))
 }
 
+fn close_key(input: &str, key: &str) -> bool {
+    let a: Vec<char> = input.chars().collect();
+    let b: Vec<char> = key.chars().collect();
+    if a.len().abs_diff(b.len()) > 1 {
+        return false;
+    }
+    if a.len() == b.len() {
+        let mismatches: Vec<usize> = (0..a.len()).filter(|&i| a[i] != b[i]).collect();
+        return mismatches.len() == 1
+            || (mismatches.len() == 2
+                && mismatches[1] == mismatches[0] + 1
+                && a[mismatches[0]] == b[mismatches[1]]
+                && a[mismatches[1]] == b[mismatches[0]]);
+    }
+    let (short, long) = if a.len() < b.len() {
+        (&a, &b)
+    } else {
+        (&b, &a)
+    };
+    (0..long.len()).any(|skip| {
+        short.iter().eq(long
+            .iter()
+            .enumerate()
+            .filter_map(|(i, c)| (i != skip).then_some(c)))
+    })
+}
+
+fn unsupported_license(key: &str) -> LicensError {
+    let normalized = key.trim().to_lowercase();
+    match LICENSES
+        .iter()
+        .find(|license| close_key(&normalized, license.key))
+    {
+        Some(license) => LicensError::UnsupportedLicenseSuggestion(key.into(), license.key.into()),
+        None => LicensError::UnsupportedLicense(key.into()),
+    }
+}
+
 pub fn run(opts: GenerateOptions) -> Result<()> {
     let builtin = find_license(&opts.license_key);
     let snapshot = match preferences::load() {
@@ -40,7 +78,7 @@ pub fn run(opts: GenerateOptions) -> Result<()> {
     let template = match builtin {
         Some(template) => template,
         None => crate::aliases::find_alias_in(&snapshot.aliases, &opts.license_key)?
-            .ok_or_else(|| LicensError::UnsupportedLicense(opts.license_key.clone()))?,
+            .ok_or_else(|| unsupported_license(&opts.license_key))?,
     };
 
     let author_info = AuthorInfo::resolve_with_preferences(
@@ -116,9 +154,14 @@ pub fn run(opts: GenerateOptions) -> Result<()> {
         .year
         .map(|year| format!(" ({year})"))
         .unwrap_or_default();
+    let display_path = if path.is_absolute() {
+        path.file_name().unwrap_or_default().to_string_lossy()
+    } else {
+        path.to_string_lossy()
+    };
     println!(
         "Successfully generated {} file at '{}'{}{}.",
-        template.spdx_id, dest_path, author_suffix, year_suffix
+        template.spdx_id, display_path, author_suffix, year_suffix
     );
 
     Ok(())

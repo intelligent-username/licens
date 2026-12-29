@@ -95,8 +95,8 @@ fn help_screen(command: &str) -> String {
     let color = use_color();
     let mut output = format!(
         "\n{} {}\n{}\n\nUsage: {{usage}}\n\n",
-        paint("licens", "1;36", color),
-        paint(env!("CARGO_PKG_VERSION"), "90", color),
+        paint("licens", "1;32", color),
+        paint(env!("CARGO_PKG_VERSION"), "0", color),
         "Create a license file with one command offline."
     );
     if command.is_empty() {
@@ -129,11 +129,11 @@ fn help_screen(command: &str) -> String {
             ("--email <EMAIL>", "Override the author email"),
             ("--year <YEAR>", "Override the current UTC year"),
             ("--force", "Replace an existing regular file without asking"),
-            ("-h, --help, --h", "Show this help screen"),
         ],
         color,
     ));
     output.push_str("--update    Check for and install the latest available version.\n");
+    output.push_str("-h, --help, --h  Show this help screen\n");
     let examples: &[(&str, &str)] = match command {
         "assign" => &[
             ("licens assign m=mit", "Save the alias m for MIT"),

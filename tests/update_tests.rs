@@ -126,6 +126,7 @@ fn update_available_is_installed() {
     let result = fixture.command(&endpoint, &["--update"]);
     server.join().unwrap();
     assert!(result.status.success(), "{}", text(&result.stderr));
+    assert!(text(&result.stderr).contains("Latest licens release: 9.0.0"));
     assert!(text(&result.stdout).contains("Updated licens to 9.0.0"));
     assert!(exists(&fixture.binary));
     assert!(fixture.command(&endpoint, &["--version"]).status.success());
@@ -134,11 +135,18 @@ fn update_available_is_installed() {
 #[test]
 fn explicit_update_reports_up_to_date() {
     let fixture = Fixture::new("0.3.0");
+    fs::write(
+        fixture.root.path().join("config/licens/update-check.json"),
+        json!({"version": env!("CARGO_PKG_VERSION"), "checked": u64::MAX, "failed": true})
+            .to_string(),
+    )
+    .unwrap();
     let (endpoint, server) = server("0.3.0", false);
     let result = fixture.command(&endpoint, &["--update"]);
     server.join().unwrap();
     assert!(result.status.success(), "{}", text(&result.stderr));
     assert!(text(&result.stdout).contains("already up to date"));
+    assert!(text(&result.stderr).contains("Latest licens release: 0.3.0"));
 }
 
 #[test]
@@ -148,6 +156,12 @@ fn background_notification_does_not_interrupt_command() {
     let worker = fixture.command(&endpoint, &["--licens-internal-update-check"]);
     server.join().unwrap();
     assert!(worker.status.success());
+    let cache: serde_json::Value = serde_json::from_slice(
+        &fs::read(fixture.root.path().join("config/licens/update-check.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(cache["failed"], false);
+    assert_eq!(cache["available"], true);
     let result = fixture.command(&endpoint, &["list"]);
     assert!(result.status.success());
     assert!(text(&result.stdout).contains("MIT"));
@@ -162,10 +176,21 @@ fn background_failure_does_not_interrupt_command() {
         .command(endpoint, &["--licens-internal-update-check"])
         .status
         .success());
+    let cache_path = fixture.root.path().join("config/licens/update-check.json");
+    let cache: serde_json::Value = serde_json::from_slice(&fs::read(&cache_path).unwrap()).unwrap();
+    assert_eq!(cache["failed"], true);
     let result = fixture.command(endpoint, &["list"]);
     assert!(result.status.success());
     assert!(text(&result.stdout).contains("MIT"));
     assert!(!text(&result.stderr).contains("update"));
+    assert!(!cache_path.with_extension("lock").exists());
+    fs::remove_file(fixture.receipt.join("licens-receipt.json")).unwrap();
+    fixture.command(endpoint, &["--licens-internal-update-check"]);
+    let cache: serde_json::Value = serde_json::from_slice(&fs::read(&cache_path).unwrap()).unwrap();
+    assert_eq!(cache["failed"], true);
+    let result = fixture.command(endpoint, &["list"]);
+    assert!(result.status.success());
+    assert!(!cache_path.with_extension("lock").exists());
 }
 
 #[test]
@@ -176,4 +201,10 @@ fn explicit_update_failure_exits_nonzero() {
     assert!(text(&result.stderr).contains("Update failed:"));
     assert!(result.stdout.is_empty());
     assert!(exists(&fixture.binary));
+    fs::remove_file(fixture.receipt.join("licens-receipt.json")).unwrap();
+    let result = fixture.command("http://127.0.0.1:1/", &["--update"]);
+    let error = text(&result.stderr);
+    assert!(error.contains("cargo install"));
+    assert!(error.contains("npm update"));
+    assert!(error.contains("brew upgrade"));
 }
