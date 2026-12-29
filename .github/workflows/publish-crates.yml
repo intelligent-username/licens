@@ -1,46 +1,70 @@
 name: Publish to crates.io
 
-# Releases created with GITHUB_TOKEN don't trigger a release: published workflow.
+# crates.io rejects workflow_run, so verify the parallel Release run explicitly.
 on:
-  workflow_run:
-    workflows: [Release]
-    types: [completed]
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing stable release tag (e.g. v0.3.3)'
+        required: true
+        type: string
+
+concurrency:
+  group: crates-io-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
 
 permissions: {}
 
 jobs:
   verify:
-    if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: read
+      actions: read
     outputs:
-      stable: ${{ steps.release.outputs.stable }}
+      sha: ${{ steps.release.outputs.sha }}
     steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
-          persist-credentials: false
-      - name: Confirm the stable release matches the package and commit
+      - name: Wait for a successful Release for this exact tag and commit
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid stable tag"; exit 1; }
+          repo="repos/$GITHUB_REPOSITORY"
+          sha=$(gh api "$repo/commits/tags/$TAG" --jq .sha)
+          [[ "$GITHUB_EVENT_NAME" != push || "$sha" == "$GITHUB_SHA" ]]
+          while true; do
+            result=$(gh api "$repo/actions/workflows/release.yml/runs?event=push&head_sha=$sha" |
+              jq -r --arg tag "$TAG" '[.workflow_runs[] | select(.head_branch == $tag)][0].conclusion // "pending"')
+            case "$result" in
+              success) break ;;
+              pending) sleep 20 ;;
+              *) echo "::error::Release for $TAG ended with $result"; exit 1 ;;
+            esac
+          done
+          gh api "$repo/releases/tags/$TAG" |
+            jq -e '.draft == false and .prerelease == false' > /dev/null
+          [[ "$(gh api "$repo/commits/tags/$TAG" --jq .sha)" == "$sha" ]]
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ steps.release.outputs.sha }}
+          persist-credentials: false
+      - name: Match the package version to the tag
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           version=$(cargo metadata --locked --no-deps --format-version 1 | jq -er '.packages[] | select(.name == "licens") | .version')
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 0
-          tag="v$version"
-          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)" == "$RELEASE_SHA" ]]
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" |
-            jq -e '.draft == false and .prerelease == false' > /dev/null
-          echo 'stable=true' >> "$GITHUB_OUTPUT"
+          [[ "v$version" == "$TAG" ]]
 
   publish:
     needs: verify
-    if: needs.verify.outputs.stable == 'true'
+    if: needs.verify.outputs.sha != ''
     environment: crates-io
     runs-on: ubuntu-latest
     permissions:
@@ -49,7 +73,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ needs.verify.outputs.sha }}
           persist-credentials: false
       - name: Authenticate with crates.io
         id: auth
